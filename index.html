@@ -42,6 +42,9 @@
   .msg{font-size:14px;color:var(--mut);min-height:1.4em;margin:10px 0 0;line-height:1.6}
   .msg.err{color:#b3261e}
   .msg.ok{color:var(--g2)}
+  .chk{display:flex;align-items:center;gap:8px;font-size:14px;margin:10px 0 4px}
+  .hint{font-size:12px;color:var(--mut);margin:4px 0 0;line-height:1.6}
+  input[type=password]{width:100%;border:1px solid var(--line);border-radius:10px;padding:11px 12px;font:inherit;direction:ltr;text-align:left}
   [hidden]{display:none!important}
 </style>
 </head>
@@ -51,10 +54,16 @@
 
   <section class="card">
     <div class="step"><span>1</span><h2>الموقع</h2></div>
-    <button class="folder" id="pickFolder" type="button">
-      <b id="folderName">لم يُختر بعد</b>
-      <small>اضغط لاختيار الموقع والمجلد</small>
-    </button>
+    <label class="l" for="repo">المستودع (المالك/الاسم)</label>
+    <input type="text" id="repo" placeholder="owner/repo" value="ammar2525/arabic-document-scanner">
+    <label class="l" for="branch">الفرع</label>
+    <input type="text" id="branch" value="main">
+    <label class="l" for="path">المجلد داخل المستودع</label>
+    <input type="text" id="path" value="scans">
+    <label class="l" for="token">رمز GitHub</label>
+    <input type="password" id="token" placeholder="github_pat_...">
+    <label class="chk"><input type="checkbox" id="remember"> احفظ الرمز على هذا الجهاز</label>
+    <p class="hint">الرمز يُرسل إلى GitHub فقط. أنشئ رمزًا بصلاحية Contents على هذا المستودع.</p>
   </section>
 
   <section class="card">
@@ -265,14 +274,16 @@ $('camIn').onchange = e => { addFiles([...e.target.files]); e.target.value = '';
 $('imgIn').onchange = e => { addFiles([...e.target.files]); e.target.value = ''; };
 $('clearAll').onclick = () => { pages = []; render(); say('تم مسح كل الصفحات.'); };
 
-$('pickFolder').onclick = async () => {
-  if (!window.showDirectoryPicker){ say('هذه المعاينة لا تسمح باختيار مجلد على الجهاز.', 'err'); return; }
-  try{
-    dirHandle = await window.showDirectoryPicker({ mode: 'readwrite' });
-    $('folderName').textContent = dirHandle.name;
-    say('تم اختيار المجلد.', 'ok');
-  }catch(e){ say('لم يتم اختيار مجلد.', 'err'); }
-};
+try{
+  const saved = localStorage.getItem('ghToken');
+  if (saved){ $('token').value = saved; $('remember').checked = true; }
+}catch(e){ /* storage unavailable */ }
+
+function toB64(bytes){
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
 
 function toBytes(dataUrl){
   const b = atob(dataUrl.split(',')[1]), u = new Uint8Array(b.length);
@@ -313,27 +324,44 @@ function buildPDF(imgs){
 
 $('save').onclick = async () => {
   if (!pages.length) return;
-  if (!dirHandle){ say('اختر المجلد أولاً من القسم الأول.', 'err'); return; }
+  const repo = $('repo').value.trim(), branch = $('branch').value.trim() || 'main';
+  const token = $('token').value.trim();
+  const folder = $('path').value.trim().replace(/^\/+|\/+$/g, '');
+  if (!/^[^\/\s]+\/[^\/\s]+$/.test(repo)){ say('اكتب المستودع بالشكل: المالك/الاسم', 'err'); return; }
+  if (!token){ say('أدخل رمز GitHub أولاً.', 'err'); return; }
+  try{
+    if ($('remember').checked) localStorage.setItem('ghToken', token);
+    else localStorage.removeItem('ghToken');
+  }catch(e){ /* storage unavailable */ }
+
   const base = ($('fname').value.trim() || todayName());
   const imgs = pages.map(pg => {
     const out = applyFilter(pg.src, filter);
     return { w: out.width, h: out.height, data: toBytes(out.toDataURL('image/jpeg', 0.9)) };
   });
+  const files = fmt === 'pdf'
+    ? [[base + '.pdf', new Uint8Array(await buildPDF(imgs).arrayBuffer())]]
+    : imgs.map((im, i) => [`${base}-${String(i+1).padStart(2,'0')}.jpg`, im.data]);
+
+  $('save').disabled = true;
+  say('جارٍ الرفع إلى GitHub...');
   try{
-    const write = async (name, blob) => {
-      const fh = await dirHandle.getFileHandle(name, { create: true });
-      const w = await fh.createWritable();
-      await w.write(blob); await w.close();
-    };
-    if (fmt === 'pdf'){
-      await write(base + '.pdf', buildPDF(imgs));
-    } else {
-      for (let i = 0; i < imgs.length; i++){
-        await write(`${base}-${String(i+1).padStart(2,'0')}.jpg`, new Blob([imgs[i].data], { type: 'image/jpeg' }));
+    for (const [name, bytes] of files){
+      const p = (folder ? folder + '/' : '') + name;
+      const url = `https://api.github.com/repos/${repo}/contents/${p.split('/').map(encodeURIComponent).join('/')}`;
+      const r = await fetch(url, {
+        method: 'PUT',
+        headers: { 'Authorization': `Bearer ${token}`, 'Accept': 'application/vnd.github+json', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: `Add scan ${name}`, content: toB64(bytes), branch })
+      });
+      if (!r.ok){
+        const j = await r.json().catch(() => ({}));
+        throw new Error(j.message || ('HTTP ' + r.status));
       }
     }
-    say(`تم الحفظ في: ${dirHandle.name}`, 'ok');
-  }catch(e){ say('تعذر الحفظ في المجلد: ' + e.message, 'err'); }
+    say(`تم الرفع إلى ${repo} داخل ${folder || 'الجذر'}.`, 'ok');
+  }catch(e){ say('تعذر الرفع: ' + e.message, 'err'); }
+  finally{ $('save').disabled = pages.length === 0; }
 };
 
 render();
