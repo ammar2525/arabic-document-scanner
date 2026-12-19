@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ماسح المستندات</title>
+<meta name="claude:search" content="A document scanner page in Arabic, right-to-left. Add page photos from a camera or image files, apply a clean, grayscale or colour filter, reorder and remove pages, then export as one PDF or separate JPG files into a chosen folder. Looks like a green and orange mobile scanning app. Also called a scan-to-PDF tool or document scanner.">
+<style>
+  :root{--g:#0f4c45;--g2:#0b3a35;--o:#e26b4d;--bg:#f7f8f6;--line:#dfe5e1;--tx:#1d2a27;--mut:#6b7a76}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,"Segoe UI",Tahoma,sans-serif;background:var(--bg);color:var(--tx)}
+  .wrap{max-width:460px;margin:0 auto;padding:20px 14px 40px;display:flex;flex-direction:column;gap:14px}
+  h1{font-size:20px;margin:4px 4px 0}
+  .card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px}
+  .step{display:flex;align-items:center;gap:8px;margin-bottom:12px}
+  .step span{background:var(--g);color:#fff;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:12px}
+  .step h2{font-size:16px;margin:0}
+  .folder{width:100%;text-align:right;background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px;cursor:pointer;font:inherit}
+  .folder b{display:block;font-size:15px}
+  .folder small{color:var(--mut)}
+  .scan{width:100%;background:var(--o);color:#fff;border:0;border-radius:12px;padding:16px;font:inherit;font-size:17px;font-weight:700;cursor:pointer;display:flex;justify-content:center;gap:8px}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+  .btn{border:1px solid var(--line);background:#fff;border-radius:10px;padding:10px;font:inherit;cursor:pointer;text-align:center}
+  .seg{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid var(--line);border-radius:10px;overflow:hidden;margin:10px 0}
+  .seg.two{grid-template-columns:1fr 1fr}
+  .seg button{border:0;background:#fff;padding:10px 6px;font:inherit;font-size:14px;cursor:pointer;color:var(--tx)}
+  .seg button+button{border-inline-start:1px solid var(--line)}
+  .seg button.on{background:var(--g);color:#fff}
+  .empty{border:1px dashed #c9d3ce;border-radius:12px;padding:18px;color:var(--mut);text-align:center;font-size:14px;line-height:1.7;margin:0}
+  .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+  .grid:empty{display:none}
+  .pg{position:relative;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#eee}
+  .pg canvas{width:100%;display:block}
+  .pg .n{position:absolute;top:6px;inset-inline-start:6px;background:var(--g);color:#fff;border-radius:6px;font-size:12px;padding:2px 7px}
+  .pg .x{position:absolute;top:6px;inset-inline-end:6px;background:rgba(0,0,0,.6);color:#fff;border:0;border-radius:50%;width:26px;height:26px;cursor:pointer}
+  .pg .mv{position:absolute;bottom:6px;inset-inline-start:6px;display:flex;gap:4px}
+  .pg .mv button{background:#fff;border:1px solid var(--line);border-radius:6px;width:28px;height:26px;cursor:pointer}
+  label.l{display:block;font-size:14px;margin:6px 0 4px;color:var(--mut)}
+  input[type=text],#fname{width:100%;border:1px solid var(--line);border-radius:10px;padding:11px 12px;font:inherit;direction:ltr;text-align:left}
+  .primary{width:100%;background:var(--g);color:#fff;border:0;border-radius:12px;padding:14px;font:inherit;font-size:16px;font-weight:700;cursor:pointer}
+  .primary:disabled{opacity:.5;cursor:default}
+  .msg{font-size:14px;color:var(--mut);min-height:1.4em;margin:10px 0 0;line-height:1.6}
+  .msg.err{color:#b3261e}
+  .msg.ok{color:var(--g2)}
+  [hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <h1>ماسح المستندات</h1>
+
+  <section class="card">
+    <div class="step"><span>1</span><h2>الموقع</h2></div>
+    <button class="folder" id="pickFolder" type="button">
+      <b id="folderName">لم يُختر بعد</b>
+      <small>اضغط لاختيار الموقع والمجلد</small>
+    </button>
+  </section>
+
+  <section class="card">
+    <div class="step"><span>2</span><h2>الصفحات</h2></div>
+    <label class="scan" for="camIn"><span>📷</span> امسح صفحة</label>
+    <div class="row2">
+      <label class="btn" for="imgIn">إضافة من الصور</label>
+      <button class="btn" id="clearAll" type="button">مسح الكل</button>
+    </div>
+    <div class="seg" id="filters">
+      <button type="button" data-f="clean" class="on">مستند واضح</button>
+      <button type="button" data-f="gray">رمادي</button>
+      <button type="button" data-f="color">الأصل بالألوان</button>
+    </div>
+    <p class="empty" id="empty">لا توجد صفحات بعد. اضغط «امسح صفحة» وصوّر الورقة على سطح داكن. ثم كرر لكل صفحة.</p>
+    <div class="grid" id="pages"></div>
+  </section>
+
+  <section class="card">
+    <div class="step"><span>3</span><h2>الحفظ في الموقع</h2></div>
+    <label class="l" for="fname">اسم الملف</label>
+    <input id="fname" type="text">
+    <div class="seg two" id="fmt">
+      <button type="button" data-v="pdf" class="on">ملف PDF واحد</button>
+      <button type="button" data-v="jpg">صور منفصلة JPG</button>
+    </div>
+    <button class="primary" id="save" type="button" disabled>رفع إلى المجلد</button>
+    <p class="msg" id="msg"></p>
+  </section>
+</main>
+
+<input type="file" id="camIn" accept="image/*" capture="environment" hidden>
+<input type="file" id="imgIn" accept="image/*" multiple hidden>
+
+<script>
+const $ = id => document.getElementById(id);
+const MAX = 1600;
+let pages = [];          // {id, src: canvas (downscaled original)}
+let filter = 'clean';
+let fmt = 'pdf';
+let dirHandle = null;
+let uid = 0;
+
+function say(t, cls){ const m=$('msg'); m.textContent=t; m.className='msg '+(cls||''); }
+
+function todayName(){
+  const d=new Date(), p=x=>String(x).padStart(2,'0');
+  return `مستند-${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+}
+$('fname').value = todayName();
+
+function loadImage(file){
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => { URL.revokeObjectURL(url); res(img); };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('bad image')); };
+    img.src = url;
+  });
+}
+
+async function addFiles(files){
+  let added = 0;
+  for (const f of files){
+    if (!f.type.startsWith('image/')) continue;
+    try{
+      const img = await loadImage(f);
+      const s = Math.min(1, MAX / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.naturalWidth * s);
+      c.height = Math.round(img.naturalHeight * s);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      pages.push({ id: ++uid, src: autoCrop(c) });
+      added++;
+    }catch(e){ /* skip unreadable file */ }
+  }
+  render();
+  if (added) say(`تمت إضافة ${added} صفحة.`, 'ok');
+}
+
+function applyFilter(src, mode){
+  if (mode !== 'color') src = flatten(src);
+  return applyFilterBase(src, mode);
+}
+function applyFilterBase(src, mode){
+  const c = document.createElement('canvas');
+  c.width = src.width; c.height = src.height;
+  const x = c.getContext('2d');
+  x.drawImage(src, 0, 0);
+  if (mode === 'color') return c;
+  const d = x.getImageData(0, 0, c.width, c.height), p = d.data;
+  for (let i = 0; i < p.length; i += 4){
+    let v = 0.299*p[i] + 0.587*p[i+1] + 0.114*p[i+2];
+    if (mode === 'clean'){
+      v = ((v/255 - 0.5) * 1.8 + 0.5 + 0.08) * 255;   // lift paper, deepen ink
+      v = v < 0 ? 0 : v > 255 ? 255 : v;
+    }
+    p[i] = p[i+1] = p[i+2] = v;
+  }
+  x.putImageData(d, 0, 0);
+  return c;
+}
+
+// Find the bright paper area (Otsu threshold) and crop to it, keeping a small margin.
+function autoCrop(c){
+  const s = Math.min(1, 200 / Math.max(c.width, c.height));
+  const w = Math.max(2, Math.round(c.width * s)), h = Math.max(2, Math.round(c.height * s));
+  const sm = document.createElement('canvas'); sm.width = w; sm.height = h;
+  const x = sm.getContext('2d'); x.drawImage(c, 0, 0, w, h);
+  const d = x.getImageData(0, 0, w, h).data, total = w * h;
+  const g = new Uint8Array(total), hist = new Array(256).fill(0);
+  for (let i = 0, j = 0; i < d.length; i += 4, j++){
+    const v = (0.299*d[i] + 0.587*d[i+1] + 0.114*d[i+2]) | 0;
+    g[j] = v; hist[v]++;
+  }
+  let sum = 0; for (let t = 0; t < 256; t++) sum += t * hist[t];
+  let sumB = 0, wB = 0, best = 0, thr = 128;
+  for (let t = 0; t < 256; t++){
+    wB += hist[t]; if (!wB) continue;
+    const wF = total - wB; if (!wF) break;
+    sumB += t * hist[t];
+    const mB = sumB / wB, mF = (sum - sumB) / wF;
+    const bt = wB * wF * (mB - mF) * (mB - mF);
+    if (bt > best){ best = bt; thr = t; }
+  }
+  let x0 = w, y0 = h, x1 = -1, y1 = -1;
+  for (let j = 0; j < total; j++){
+    if (g[j] > thr){
+      const px = j % w, py = (j / w) | 0;
+      if (px < x0) x0 = px; if (px > x1) x1 = px;
+      if (py < y0) y0 = py; if (py > y1) y1 = py;
+    }
+  }
+  if (x1 < 0) return c;
+  const area = ((x1 - x0 + 1) * (y1 - y0 + 1)) / total;
+  if (area < 0.25 || area > 0.95) return c; // not a clear page: keep the photo as is
+  const pad = 0.02;
+  const sx = Math.max(0, Math.floor((x0 / w - pad) * c.width));
+  const sy = Math.max(0, Math.floor((y0 / h - pad) * c.height));
+  const ex = Math.min(c.width, Math.ceil(((x1 + 1) / w + pad) * c.width));
+  const ey = Math.min(c.height, Math.ceil(((y1 + 1) / h + pad) * c.height));
+  const out = document.createElement('canvas'); out.width = ex - sx; out.height = ey - sy;
+  out.getContext('2d').drawImage(c, sx, sy, ex - sx, ey - sy, 0, 0, ex - sx, ey - sy);
+  return out;
+}
+
+// Remove uneven lighting: divide by a blurred estimate of the background.
+function flatten(src){
+  const W = src.width, H = src.height;
+  const sm = document.createElement('canvas'); sm.width = Math.max(4, W >> 4); sm.height = Math.max(4, H >> 4);
+  sm.getContext('2d').drawImage(src, 0, 0, sm.width, sm.height);
+  const bg = document.createElement('canvas'); bg.width = W; bg.height = H;
+  const bx = bg.getContext('2d');
+  bx.filter = 'blur(8px)'; bx.drawImage(sm, 0, 0, W, H); bx.filter = 'none';
+  const p = src.getContext('2d').getImageData(0, 0, W, H).data;
+  const q = bx.getImageData(0, 0, W, H).data;
+  const out = document.createElement('canvas'); out.width = W; out.height = H;
+  const od = out.getContext('2d').createImageData(W, H), o = od.data;
+  for (let i = 0; i < p.length; i += 4){
+    for (let k = 0; k < 3; k++){
+      const b = Math.max(1, q[i+k]);
+      const v = p[i+k] / b * 235;
+      o[i+k] = v > 255 ? 255 : v;
+    }
+    o[i+3] = 255;
+  }
+  out.getContext('2d').putImageData(od, 0, 0);
+  return out;
+}
+
+function render(){
+  const grid = $('pages');
+  grid.innerHTML = '';
+  pages.forEach((pg, i) => {
+    const wrap = document.createElement('div');
+    wrap.className = 'pg';
+    const cv = document.createElement('canvas');
+    const out = applyFilter(pg.src, filter);
+    cv.width = out.width; cv.height = out.height;
+    cv.getContext('2d').drawImage(out, 0, 0);
+    const n = document.createElement('span'); n.className='n'; n.textContent = i+1;
+    const x = document.createElement('button'); x.className='x'; x.type='button'; x.textContent='✕';
+    x.onclick = () => { pages.splice(i,1); render(); };
+    const mv = document.createElement('div'); mv.className='mv';
+    const up = document.createElement('button'); up.type='button'; up.textContent='↑';
+    up.onclick = () => { if(i>0){ [pages[i-1],pages[i]]=[pages[i],pages[i-1]]; render(); } };
+    const dn = document.createElement('button'); dn.type='button'; dn.textContent='↓';
+    dn.onclick = () => { if(i<pages.length-1){ [pages[i+1],pages[i]]=[pages[i],pages[i+1]]; render(); } };
+    mv.append(up, dn);
+    wrap.append(cv, n, x, mv);
+    grid.appendChild(wrap);
+  });
+  $('empty').hidden = pages.length > 0;
+  $('save').disabled = pages.length === 0;
+}
+
+document.querySelectorAll('#filters button').forEach(b => b.onclick = () => {
+  filter = b.dataset.f;
+  document.querySelectorAll('#filters button').forEach(o => o.classList.toggle('on', o === b));
+  render();
+});
+document.querySelectorAll('#fmt button').forEach(b => b.onclick = () => {
+  fmt = b.dataset.v;
+  document.querySelectorAll('#fmt button').forEach(o => o.classList.toggle('on', o === b));
+});
+
+$('camIn').onchange = e => { addFiles([...e.target.files]); e.target.value = ''; };
+$('imgIn').onchange = e => { addFiles([...e.target.files]); e.target.value = ''; };
+$('clearAll').onclick = () => { pages = []; render(); say('تم مسح كل الصفحات.'); };
+
+$('pickFolder').onclick = async () => {
+  if (!window.showDirectoryPicker){ say('هذه المعاينة لا تسمح باختيار مجلد على الجهاز.', 'err'); return; }
+  try{
+    dirHandle = await window.showDirectoryPicker({ mode: 'readwrite' });
+    $('folderName').textContent = dirHandle.name;
+    say('تم اختيار المجلد.', 'ok');
+  }catch(e){ say('لم يتم اختيار مجلد.', 'err'); }
+};
+
+function toBytes(dataUrl){
+  const b = atob(dataUrl.split(',')[1]), u = new Uint8Array(b.length);
+  for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i);
+  return u;
+}
+
+// Minimal PDF writer: one A4-width page per scan, JPEG via DCTDecode.
+function buildPDF(imgs){
+  const enc = new TextEncoder(), parts = [], offs = {};
+  let off = 0;
+  const push = x => { const b = typeof x === 'string' ? enc.encode(x) : x; parts.push(b); off += b.length; };
+  const n = imgs.length, max = 3*n + 2, bodies = {};
+  bodies[1] = '<< /Type /Catalog /Pages 2 0 R >>';
+  bodies[2] = `<< /Type /Pages /Kids [${imgs.map((_,i)=>`${3+3*i} 0 R`).join(' ')}] /Count ${n} >>`;
+  imgs.forEach((im, i) => {
+    const W = 595, H = Math.round(im.h * 595 / im.w), p = 3+3*i, c = 4+3*i, x = 5+3*i;
+    bodies[p] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /XObject << /Im${i} ${x} 0 R >> >> /Contents ${c} 0 R >>`;
+    const s = `q ${W} 0 0 ${H} 0 0 cm /Im${i} Do Q`;
+    bodies[c] = { text: `<< /Length ${s.length} >>\nstream\n${s}\nendstream` };
+    bodies[x] = { img: `<< /Type /XObject /Subtype /Image /Width ${im.w} /Height ${im.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${im.data.length} >>`, data: im.data };
+  });
+  push('%PDF-1.4\n');
+  for (let id = 1; id <= max; id++){
+    offs[id] = off;
+    const b = bodies[id];
+    if (typeof b === 'string') push(`${id} 0 obj\n${b}\nendobj\n`);
+    else if (b.img){ push(`${id} 0 obj\n${b.img}\nstream\n`); push(b.data); push('\nendstream\nendobj\n'); }
+    else push(`${id} 0 obj\n${b.text}\nendobj\n`);
+  }
+  const xref = off;
+  let t = `xref\n0 ${max+1}\n0000000000 65535 f \n`;
+  for (let id = 1; id <= max; id++) t += String(offs[id]).padStart(10,'0') + ' 00000 n \n';
+  t += `trailer\n<< /Size ${max+1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+  push(t);
+  return new Blob(parts, { type: 'application/pdf' });
+}
+
+$('save').onclick = async () => {
+  if (!pages.length) return;
+  if (!dirHandle){ say('اختر المجلد أولاً من القسم الأول.', 'err'); return; }
+  const base = ($('fname').value.trim() || todayName());
+  const imgs = pages.map(pg => {
+    const out = applyFilter(pg.src, filter);
+    return { w: out.width, h: out.height, data: toBytes(out.toDataURL('image/jpeg', 0.9)) };
+  });
+  try{
+    const write = async (name, blob) => {
+      const fh = await dirHandle.getFileHandle(name, { create: true });
+      const w = await fh.createWritable();
+      await w.write(blob); await w.close();
+    };
+    if (fmt === 'pdf'){
+      await write(base + '.pdf', buildPDF(imgs));
+    } else {
+      for (let i = 0; i < imgs.length; i++){
+        await write(`${base}-${String(i+1).padStart(2,'0')}.jpg`, new Blob([imgs[i].data], { type: 'image/jpeg' }));
+      }
+    }
+    say(`تم الحفظ في: ${dirHandle.name}`, 'ok');
+  }catch(e){ say('تعذر الحفظ في المجلد: ' + e.message, 'err'); }
+};
+
+render();
+</script>
+
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>
